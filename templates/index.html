@@ -1,0 +1,404 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>AI 고객문의 관리 시스템</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body { font-family: 'Malgun Gothic', sans-serif; background: #f0f2f5; color: #333; }
+    .header { background: #1a237e; color: white; padding: 14px 24px; display: flex; align-items: center; justify-content: space-between; }
+    .header h1 { font-size: 1.1rem; }
+    .nav { display: flex; gap: 8px; }
+    .nav button { background: rgba(255,255,255,0.15); color: white; border: none; padding: 7px 16px; border-radius: 4px; cursor: pointer; font-size: 0.85rem; }
+    .nav button.active, .nav button:hover { background: rgba(255,255,255,0.3); }
+    .container { max-width: 1400px; margin: 0 auto; padding: 20px; }
+    .page { display: none; }
+    .page.active { display: block; }
+
+    /* 대시보드 */
+    .stats-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; margin-bottom: 24px; }
+    .stat-card { background: white; border-radius: 8px; padding: 20px; box-shadow: 0 1px 4px rgba(0,0,0,0.08); }
+    .stat-card .label { font-size: 0.8rem; color: #666; margin-bottom: 8px; }
+    .stat-card .value { font-size: 2rem; font-weight: bold; color: #1a237e; }
+    .stat-card .sub { font-size: 0.75rem; color: #999; margin-top: 4px; }
+    .charts-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+    .chart-card { background: white; border-radius: 8px; padding: 20px; box-shadow: 0 1px 4px rgba(0,0,0,0.08); }
+    .chart-card h3 { font-size: 0.9rem; color: #555; margin-bottom: 16px; border-bottom: 1px solid #eee; padding-bottom: 8px; }
+    .bar-row { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; font-size: 0.82rem; }
+    .bar-row .name { width: 90px; color: #555; text-align: right; }
+    .bar-wrap { flex: 1; background: #f0f2f5; border-radius: 4px; height: 22px; overflow: hidden; }
+    .bar-fill { height: 100%; border-radius: 4px; display: flex; align-items: center; padding-left: 8px; color: white; font-size: 0.75rem; transition: width 0.6s; }
+    .urgency-high { background: #e53935; }
+    .urgency-mid { background: #fb8c00; }
+    .urgency-low { background: #43a047; }
+    .status-접수 { background: #1e88e5; }
+    .status-처리중 { background: #fb8c00; }
+    .status-이관 { background: #8e24aa; }
+    .status-완료 { background: #43a047; }
+
+    /* 문의 목록 */
+    .toolbar { display: flex; gap: 10px; margin-bottom: 16px; align-items: center; flex-wrap: wrap; }
+    .toolbar select, .toolbar input { padding: 8px 12px; border: 1px solid #ddd; border-radius: 4px; font-size: 0.85rem; }
+    .btn { padding: 8px 18px; border: none; border-radius: 4px; cursor: pointer; font-size: 0.85rem; font-family: 'Malgun Gothic', sans-serif; }
+    .btn-primary { background: #1a237e; color: white; }
+    .btn-primary:hover { background: #283593; }
+    .btn-success { background: #43a047; color: white; }
+    .btn-warning { background: #fb8c00; color: white; }
+    .btn-sm { padding: 5px 12px; font-size: 0.78rem; }
+    table { width: 100%; background: white; border-radius: 8px; box-shadow: 0 1px 4px rgba(0,0,0,0.08); border-collapse: collapse; overflow: hidden; }
+    th { background: #f5f5f5; padding: 11px 14px; text-align: left; font-size: 0.82rem; color: #555; border-bottom: 1px solid #eee; }
+    td { padding: 11px 14px; font-size: 0.83rem; border-bottom: 1px solid #f0f0f0; vertical-align: middle; }
+    tr:hover td { background: #fafafa; }
+    .badge { display: inline-block; padding: 3px 10px; border-radius: 12px; font-size: 0.75rem; font-weight: bold; }
+    .badge-높음 { background: #ffebee; color: #c62828; }
+    .badge-보통 { background: #fff3e0; color: #e65100; }
+    .badge-낮음 { background: #e8f5e9; color: #2e7d32; }
+    .badge-접수 { background: #e3f2fd; color: #1565c0; }
+    .badge-처리중 { background: #fff3e0; color: #e65100; }
+    .badge-이관 { background: #f3e5f5; color: #6a1b9a; }
+    .badge-완료 { background: #e8f5e9; color: #2e7d32; }
+
+    /* 모달 */
+    .modal-overlay { display: none; position: fixed; top:0; left:0; right:0; bottom:0; background: rgba(0,0,0,0.5); z-index: 1000; align-items: center; justify-content: center; }
+    .modal-overlay.open { display: flex; }
+    .modal { background: white; border-radius: 10px; width: 720px; max-width: 95vw; max-height: 90vh; overflow-y: auto; }
+    .modal-header { padding: 18px 24px; border-bottom: 1px solid #eee; display: flex; justify-content: space-between; align-items: center; }
+    .modal-header h2 { font-size: 1rem; }
+    .modal-body { padding: 24px; }
+    .modal-footer { padding: 14px 24px; border-top: 1px solid #eee; display: flex; justify-content: flex-end; gap: 8px; }
+    .close-btn { background: none; border: none; font-size: 1.3rem; cursor: pointer; color: #666; }
+    .form-group { margin-bottom: 16px; }
+    .form-group label { display: block; font-size: 0.83rem; color: #555; margin-bottom: 6px; font-weight: bold; }
+    .form-group input, .form-group select, .form-group textarea { width: 100%; padding: 9px 12px; border: 1px solid #ddd; border-radius: 4px; font-size: 0.85rem; font-family: 'Malgun Gothic', sans-serif; }
+    .form-group textarea { resize: vertical; min-height: 90px; }
+    .form-row { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+    .info-box { background: #f5f7ff; border-left: 4px solid #1a237e; padding: 14px; border-radius: 4px; margin-bottom: 14px; font-size: 0.85rem; line-height: 1.6; }
+    .info-box .info-label { font-size: 0.75rem; color: #666; margin-bottom: 4px; }
+    .info-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 14px; }
+    .history-item { display: flex; gap: 12px; margin-bottom: 12px; font-size: 0.82rem; }
+    .history-dot { width: 10px; height: 10px; border-radius: 50%; background: #1a237e; margin-top: 4px; flex-shrink: 0; }
+    .history-content { color: #555; }
+    .history-time { color: #999; font-size: 0.75rem; }
+    .ai-answer-box { background: #e8f5e9; border-left: 4px solid #43a047; padding: 14px; border-radius: 4px; font-size: 0.85rem; line-height: 1.7; }
+
+    /* 지식베이스 */
+    .kb-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 14px; }
+    .kb-card { background: white; border-radius: 8px; padding: 18px; box-shadow: 0 1px 4px rgba(0,0,0,0.08); }
+    .kb-card .kb-category { font-size: 0.75rem; color: #1a237e; background: #e8eaf6; padding: 3px 10px; border-radius: 12px; display: inline-block; margin-bottom: 10px; }
+    .kb-card .kb-q { font-weight: bold; font-size: 0.88rem; margin-bottom: 8px; }
+    .kb-card .kb-a { font-size: 0.83rem; color: #555; line-height: 1.6; }
+    .kb-card .kb-source { font-size: 0.72rem; color: #aaa; margin-top: 10px; }
+
+    .loading { text-align: center; padding: 40px; color: #999; }
+    .empty { text-align: center; padding: 40px; color: #bbb; font-size: 0.9rem; }
+  </style>
+</head>
+<body>
+
+<div class="header">
+  <h1>🤖 AI 고객문의 관리 시스템</h1>
+  <div class="nav">
+    <button class="active" onclick="showPage('dashboard')">📊 대시보드</button>
+    <button onclick="showPage('inquiries')">📋 문의 목록</button>
+    <button onclick="showPage('knowledge')">📚 지식베이스</button>
+  </div>
+</div>
+
+<div class="container">
+
+  <!-- 대시보드 -->
+  <div id="page-dashboard" class="page active">
+    <div class="stats-grid" id="stats-grid">
+      <div class="stat-card"><div class="label">전체 문의</div><div class="value" id="stat-total">-</div><div class="sub">총 접수 건수</div></div>
+      <div class="stat-card"><div class="label">처리 중</div><div class="value" id="stat-processing" style="color:#fb8c00">-</div><div class="sub">현재 처리 중</div></div>
+      <div class="stat-card"><div class="label">완료</div><div class="value" id="stat-done" style="color:#43a047">-</div><div class="sub">처리 완료</div></div>
+      <div class="stat-card"><div class="label">긴급 문의</div><div class="value" id="stat-urgent" style="color:#e53935">-</div><div class="sub">긴급도 높음</div></div>
+    </div>
+    <div class="charts-grid">
+      <div class="chart-card"><h3>문의 유형별 현황</h3><div id="chart-category"></div></div>
+      <div class="chart-card"><h3>처리 상태별 현황</h3><div id="chart-status"></div></div>
+      <div class="chart-card"><h3>채널별 문의 현황</h3><div id="chart-channel"></div></div>
+      <div class="chart-card"><h3>긴급도별 현황</h3><div id="chart-urgency"></div></div>
+    </div>
+  </div>
+
+  <!-- 문의 목록 -->
+  <div id="page-inquiries" class="page">
+    <div class="toolbar">
+      <select id="filter-status" onchange="loadInquiries()">
+        <option value="">전체 상태</option>
+        <option>접수</option><option>처리중</option><option>이관</option><option>완료</option>
+      </select>
+      <select id="filter-category" onchange="loadInquiries()">
+        <option value="">전체 유형</option>
+        <option>제품불량</option><option>배송문의</option><option>환불요청</option>
+        <option>사용방법</option><option>결제오류</option><option>서비스불만</option><option>기타문의</option>
+      </select>
+      <button class="btn btn-primary" onclick="openNewModal()">+ 새 문의 등록</button>
+    </div>
+    <table>
+      <thead>
+        <tr>
+          <th>번호</th><th>채널</th><th>고객명</th><th>문의 요약</th>
+          <th>유형</th><th>긴급도</th><th>담당부서</th><th>상태</th><th>접수일시</th><th>관리</th>
+        </tr>
+      </thead>
+      <tbody id="inquiry-tbody"><tr><td colspan="10" class="loading">불러오는 중...</td></tr></tbody>
+    </table>
+  </div>
+
+  <!-- 지식베이스 -->
+  <div id="page-knowledge" class="page">
+    <div class="toolbar">
+      <span style="font-size:0.9rem;color:#555">처리 완료된 문의가 자동으로 FAQ로 등록됩니다.</span>
+    </div>
+    <div class="kb-grid" id="kb-grid"><div class="loading">불러오는 중...</div></div>
+  </div>
+
+</div>
+
+<!-- 새 문의 등록 모달 -->
+<div class="modal-overlay" id="modal-new">
+  <div class="modal">
+    <div class="modal-header">
+      <h2>새 고객 문의 등록</h2>
+      <button class="close-btn" onclick="closeModal('modal-new')">×</button>
+    </div>
+    <div class="modal-body">
+      <div class="form-row">
+        <div class="form-group">
+          <label>채널</label>
+          <select id="new-channel">
+            <option>전화</option><option>이메일</option><option>카카오톡</option><option>문자(SMS)</option><option>메신저</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label>고객명</label>
+          <input id="new-name" type="text" placeholder="고객 이름">
+        </div>
+      </div>
+      <div class="form-group">
+        <label>이메일</label>
+        <input id="new-email" type="email" placeholder="customer@email.com">
+      </div>
+      <div class="form-group">
+        <label>문의 내용</label>
+        <textarea id="new-content" placeholder="고객 문의 내용을 입력하세요..."></textarea>
+      </div>
+      <p style="font-size:0.8rem;color:#888">※ 등록 시 AI가 자동으로 유형 분류, 요약, 긴급도 분석, 담당 부서 배정, 답변 생성을 수행합니다.</p>
+    </div>
+    <div class="modal-footer">
+      <button class="btn" onclick="closeModal('modal-new')" style="background:#eee">취소</button>
+      <button class="btn btn-primary" onclick="submitNewInquiry()" id="btn-submit">AI 분석 후 등록</button>
+    </div>
+  </div>
+</div>
+
+<!-- 문의 상세 모달 -->
+<div class="modal-overlay" id="modal-detail">
+  <div class="modal">
+    <div class="modal-header">
+      <h2 id="detail-title">문의 상세</h2>
+      <button class="close-btn" onclick="closeModal('modal-detail')">×</button>
+    </div>
+    <div class="modal-body" id="detail-body"></div>
+    <div class="modal-footer">
+      <button class="btn" onclick="closeModal('modal-detail')" style="background:#eee">닫기</button>
+      <button class="btn btn-warning" onclick="updateStatus('처리중')">처리중으로 변경</button>
+      <button class="btn btn-success" onclick="updateStatus('완료')">처리 완료</button>
+    </div>
+  </div>
+</div>
+
+<script>
+  let currentInquiryId = null;
+
+  function showPage(name) {
+    document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
+    document.querySelectorAll('.nav button').forEach(b => b.classList.remove('active'));
+    document.getElementById('page-' + name).classList.add('active');
+    event.target.classList.add('active');
+    if (name === 'dashboard') loadDashboard();
+    if (name === 'inquiries') loadInquiries();
+    if (name === 'knowledge') loadKnowledge();
+  }
+
+  async function loadDashboard() {
+    const r = await fetch('/api/dashboard');
+    const d = await r.json();
+    document.getElementById('stat-total').textContent = d.total;
+    const processing = d.by_status.find(s => s.status === '처리중')?.count || 0;
+    const done = d.by_status.find(s => s.status === '완료')?.count || 0;
+    const urgent = d.by_urgency.find(u => u.urgency === '높음')?.count || 0;
+    document.getElementById('stat-processing').textContent = processing;
+    document.getElementById('stat-done').textContent = done;
+    document.getElementById('stat-urgent').textContent = urgent;
+
+    const colors = ['#1a237e','#283593','#3949ab','#5c6bc0','#7986cb','#9fa8da','#c5cae9'];
+    renderBars('chart-category', d.by_category.map((x,i) => ({name: x.category, count: x.count, color: colors[i%colors.length]})));
+    renderBars('chart-status', d.by_status.map(x => ({name: x.status, count: x.count, color: getStatusColor(x.status)})));
+    renderBars('chart-channel', d.by_channel.map((x,i) => ({name: x.channel, count: x.count, color: colors[i%colors.length]})));
+    renderBars('chart-urgency', d.by_urgency.map(x => ({name: x.urgency, count: x.count, color: getUrgencyColor(x.urgency)})));
+  }
+
+  function getStatusColor(s) {
+    return {접수:'#1e88e5',처리중:'#fb8c00',이관:'#8e24aa',완료:'#43a047'}[s] || '#999';
+  }
+  function getUrgencyColor(u) {
+    return {높음:'#e53935',보통:'#fb8c00',낮음:'#43a047'}[u] || '#999';
+  }
+
+  function renderBars(id, items) {
+    const max = Math.max(...items.map(i => i.count), 1);
+    document.getElementById(id).innerHTML = items.map(item => `
+      <div class="bar-row">
+        <div class="name">${item.name}</div>
+        <div class="bar-wrap">
+          <div class="bar-fill" style="width:${Math.round(item.count/max*100)}%;background:${item.color}">${item.count}건</div>
+        </div>
+      </div>`).join('');
+  }
+
+  async function loadInquiries() {
+    const status = document.getElementById('filter-status').value;
+    const category = document.getElementById('filter-category').value;
+    let url = '/api/inquiries?';
+    if (status) url += `status=${status}&`;
+    if (category) url += `category=${category}&`;
+    const r = await fetch(url);
+    const list = await r.json();
+    if (!list.length) {
+      document.getElementById('inquiry-tbody').innerHTML = '<tr><td colspan="10" class="empty">문의가 없습니다</td></tr>';
+      return;
+    }
+    document.getElementById('inquiry-tbody').innerHTML = list.map(i => `
+      <tr>
+        <td>#${i.id}</td>
+        <td>${i.channel}</td>
+        <td>${i.customer_name}</td>
+        <td style="max-width:200px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="${i.summary || i.content}">${i.summary || i.content.substring(0,40)+'...'}</td>
+        <td>${i.category || '-'}</td>
+        <td><span class="badge badge-${i.urgency}">${i.urgency || '-'}</span></td>
+        <td>${i.assigned_dept || '-'}</td>
+        <td><span class="badge badge-${i.status}">${i.status}</span></td>
+        <td>${formatDate(i.created_at)}</td>
+        <td><button class="btn btn-primary btn-sm" onclick="openDetail(${i.id})">상세</button></td>
+      </tr>`).join('');
+  }
+
+  async function openDetail(id) {
+    currentInquiryId = id;
+    const r = await fetch(`/api/inquiries/${id}`);
+    const d = await r.json();
+    const i = d.inquiry;
+    document.getElementById('detail-title').textContent = `문의 #${id} 상세`;
+    document.getElementById('detail-body').innerHTML = `
+      <div class="info-grid">
+        <div class="form-group"><label>고객명</label><div>${i.customer_name}</div></div>
+        <div class="form-group"><label>이메일</label><div>${i.customer_email}</div></div>
+        <div class="form-group"><label>채널</label><div>${i.channel}</div></div>
+        <div class="form-group"><label>접수일시</label><div>${formatDate(i.created_at)}</div></div>
+        <div class="form-group"><label>유형</label><div>${i.category || '-'}</div></div>
+        <div class="form-group"><label>긴급도</label><div><span class="badge badge-${i.urgency}">${i.urgency}</span></div></div>
+        <div class="form-group"><label>담당부서</label><div>${i.assigned_dept || '-'}</div></div>
+        <div class="form-group"><label>상태</label><div><span class="badge badge-${i.status}">${i.status}</span></div></div>
+      </div>
+      <div class="form-group"><label>문의 내용</label>
+        <div class="info-box">${i.content}</div>
+      </div>
+      ${i.summary ? `<div class="form-group"><label>AI 요약</label><div class="info-box">${i.summary}</div></div>` : ''}
+      ${i.ai_answer ? `<div class="form-group"><label>AI 추천 답변</label><div class="ai-answer-box">${i.ai_answer}</div></div>` : ''}
+      <div class="form-group"><label>처리 이력</label>
+        ${d.history.map(h => `
+          <div class="history-item">
+            <div class="history-dot"></div>
+            <div class="history-content">
+              <div>${h.action} · <strong>${h.handler}</strong></div>
+              ${h.note ? `<div style="color:#888">${h.note}</div>` : ''}
+              <div class="history-time">${formatDate(h.created_at)}</div>
+            </div>
+          </div>`).join('') || '<div style="color:#aaa;font-size:0.83rem">이력 없음</div>'}
+      </div>
+      <div class="form-group"><label>처리자</label>
+        <input id="detail-handler" type="text" placeholder="처리자 이름" style="width:200px;padding:8px;border:1px solid #ddd;border-radius:4px">
+      </div>
+      <div class="form-group"><label>처리 메모</label>
+        <textarea id="detail-note" placeholder="처리 내용 메모..." style="width:100%;padding:8px;border:1px solid #ddd;border-radius:4px;height:70px;font-family:inherit"></textarea>
+      </div>`;
+    document.getElementById('modal-detail').classList.add('open');
+  }
+
+  async function updateStatus(status) {
+    const handler = document.getElementById('detail-handler').value || '담당자';
+    const note = document.getElementById('detail-note').value;
+    await fetch(`/api/inquiries/${currentInquiryId}/status`, {
+      method: 'PUT',
+      headers: {'Content-Type':'application/json'},
+      body: JSON.stringify({status, handler, note})
+    });
+    closeModal('modal-detail');
+    loadInquiries();
+    alert(`상태가 "${status}"으로 변경됐습니다.`);
+  }
+
+  function openNewModal() {
+    document.getElementById('new-name').value = '';
+    document.getElementById('new-email').value = '';
+    document.getElementById('new-content').value = '';
+    document.getElementById('modal-new').classList.add('open');
+  }
+
+  async function submitNewInquiry() {
+    const name = document.getElementById('new-name').value.trim();
+    const email = document.getElementById('new-email').value.trim();
+    const content = document.getElementById('new-content').value.trim();
+    const channel = document.getElementById('new-channel').value;
+    if (!name || !content) { alert('고객명과 문의 내용을 입력해주세요.'); return; }
+    const btn = document.getElementById('btn-submit');
+    btn.textContent = 'AI 분석 중...';
+    btn.disabled = true;
+    try {
+      const r = await fetch('/api/inquiries', {
+        method: 'POST',
+        headers: {'Content-Type':'application/json'},
+        body: JSON.stringify({channel, customer_name: name, customer_email: email, content})
+      });
+      if (r.ok) {
+        closeModal('modal-new');
+        showPage('inquiries');
+        alert('문의가 등록되고 AI 분석이 완료됐습니다!');
+      }
+    } finally {
+      btn.textContent = 'AI 분석 후 등록';
+      btn.disabled = false;
+    }
+  }
+
+  async function loadKnowledge() {
+    const r = await fetch('/api/knowledge');
+    const list = await r.json();
+    if (!list.length) {
+      document.getElementById('kb-grid').innerHTML = '<div class="empty">등록된 지식이 없습니다</div>';
+      return;
+    }
+    document.getElementById('kb-grid').innerHTML = list.map(k => `
+      <div class="kb-card">
+        <span class="kb-category">${k.category}</span>
+        <div class="kb-q">Q. ${k.question}</div>
+        <div class="kb-a">${k.answer}</div>
+        <div class="kb-source">출처: ${k.source}</div>
+      </div>`).join('');
+  }
+
+  function closeModal(id) { document.getElementById(id).classList.remove('open'); }
+
+  function formatDate(dt) {
+    if (!dt) return '-';
+    return new Date(dt).toLocaleString('ko-KR', {month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit'});
+  }
+
+  loadDashboard();
+</script>
+</body>
+</html>
